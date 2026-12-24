@@ -1,0 +1,10 @@
+import { duckVolume, duckSpans } from './duck.ts';
+import assert from 'node:assert';
+const L = [{ start: 1, dur: 2 }, { start: 3.5, dur: 1 }, { start: 8, dur: 1 }];
+assert.deepStrictEqual(duckSpans(L).map(s => s.map(x => +x.toFixed(2))), [[0.88, 4.75], [7.88, 9.25]]);
+assert.strictEqual(duckVolume(0, L), 1);
+assert.ok(Math.abs(duckVolume(2, L) - 0.18) < 1e-9);
+assert.ok(Math.abs(duckVolume(3.3, L) - 0.18) < 1e-9);
+assert.strictEqual(duckVolume(6, L), 1);
+const mid = duckVolume(0.88 - 0.075, L); assert.ok(mid > 0.18 && mid < 1);
+console.log('duck 自检通过');
