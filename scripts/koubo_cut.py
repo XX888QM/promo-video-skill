@@ -76,6 +76,16 @@ class Voice:
                 best = c
         return best
 
+def phrases(chars):
+    lines, cur = [], []
+    for c in chars:
+        if cur and c[1] - cur[-1][2] > 0.45:
+            lines.append(cur); cur = []
+        cur.append(c)
+    if cur:
+        lines.append(cur)
+    return lines
+
 def load(d):
     d = Path(d)
     table = json.loads((d / "剪辑表.json").read_text())
@@ -121,13 +131,7 @@ def prep(src, d):
     (d / "逐字.json").write_text(json.dumps(chars, ensure_ascii=False))
     voice = Voice(d / "识别用.wav")
 
-    lines, cur = [], []
-    for c in chars:
-        if cur and c[1] - cur[-1][2] > 0.45:
-            lines.append(cur); cur = []
-        cur.append(c)
-    if cur:
-        lines.append(cur)
+    lines = phrases(chars)
     text = lambda l: "".join(c[0] for c in l)
     md = [f"# 逐字稿：{src.name}（{dur:.1f} 秒，{len(chars)} 字）", "", "时间是原片绝对秒数，填剪辑表直接抄。", ""]
     for k, l in enumerate(lines):

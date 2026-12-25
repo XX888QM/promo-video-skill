@@ -32,6 +32,10 @@ git clone https://github.com/XX888QM/promo-video-skill.git 您的技能目录/pr
 | 配乐生成 | ACE-Step 1.5 | `ACE_DIR` |
 | 照片放大 | Real-ESRGAN | `REALESRGAN` |
 
+多素材粗剪需要 Python 3.11 或更高版本、NumPy、FFmpeg 和 FFprobe。导出初剪需要 FFmpeg 的 `scale` 滤镜支持 `reset_sar`，并提供 `libx264` 编码器。语音识别沿用[口播粗剪](参考/口播粗剪.md)的环境。用一张剪辑表记录重录取舍和调色选择，先试听，再导出 720p 初剪。工作目录含原片路径、台词和试听文件，请放在仓库之外。
+
+同一台设备上的多个客户端可以通过目录软链接共用一份技能。先保留各自的改动，再让入口指向同一个真实目录。配套镜头库默认放在真实目录旁边，音效也可通过 `SHOTCRAFT_DIR` 指定镜头库根目录。
+
 首次使用请填写[用户偏好](用户偏好.md)。脚本主要在 macOS（Apple 芯片）上使用过，其他系统未验证。
 
 ## 自检
@@ -39,6 +43,7 @@ git clone https://github.com/XX888QM/promo-video-skill.git 您的技能目录/pr
 ```bash
 node --test scripts/*.test.mjs
 node scripts/duck.test.mts
+python3 scripts/takes_test.py
 ```
 
 音效测试需要本机有 SFX Kit。

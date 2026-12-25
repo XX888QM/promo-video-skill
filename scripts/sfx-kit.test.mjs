@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync} from 'node:fs';
+import {copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {homedir, tmpdir} from 'node:os';
 import {dirname, isAbsolute, join, resolve} from 'node:path';
 import {test} from 'node:test';
@@ -175,4 +175,29 @@ test('旁白时间表语法和数值都需要有效', t => {
     assert.ok(result.status > 0);
     assert.match(result.stderr, message);
   }
+});
+
+test('共享入口按真实目录寻找音效库并尊重显式路径', t => {
+  const root = tempDirectory(t);
+  const source = join(root, '共享 技能', 'promo-video', 'scripts');
+  const entry = join(root, 'linked');
+  mkdirSync(source, {recursive: true});
+  copyFileSync(join(dirname(script), 'make_sfx.sh'), join(source, 'make_sfx.sh'));
+  symlinkSync(dirname(source), entry, 'dir');
+  const list = (path = '') => spawnSync('bash', [join(entry, 'scripts', 'make_sfx.sh'), '--list'], {
+    encoding: 'utf8', env: {...process.env, SHOTCRAFT_DIR: path},
+  });
+  const library = (base, name) => {
+    const audio = join(base, 'assets', 'audio');
+    mkdirSync(join(audio, 'sfx'), {recursive: true});
+    writeFileSync(join(audio, 'ATTRIBUTION.md'), '| `' + name + '.mp3` | `sfx/ui/` | https://example.org |\n');
+  };
+  assert.notEqual(list().status, 0);
+  const custom = join(root, '自选库');
+  library(custom, 'custom');
+  library(join(root, '共享 技能', 'video-shotcraft'), 'local');
+  assert.equal(list().stdout.trim(), 'ui: local');
+  assert.equal(list(custom).stdout.trim(), 'ui: custom');
+  rmSync(join(custom, 'assets', 'audio', 'ATTRIBUTION.md'));
+  assert.notEqual(list(custom).status, 0);
 });
