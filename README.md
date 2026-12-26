@@ -40,12 +40,19 @@ git clone https://github.com/XX888QM/promo-video-skill.git 您的技能目录/pr
 
 用 `node scripts/shots.mjs --brief "功能演示"` 查[标杆索引](参考/工具与范例.md#标杆索引)。首次使用请填写[用户偏好](用户偏好.md)。脚本主要在 macOS（Apple 芯片）上使用过，其他系统未验证。
 
+## 本地复盘
+
+授权记录后，按[交付写回](参考/审片与交付.md#交付写回)将脱敏经验合并到 `经验记录.md`。同一版本共用一节，无新增不改文件。仅把明确认可的范围作为标杆。通过 `--brief "项目名 · 版本"` 检索。普通质检不写入，单独导出视频也不会触发写回。
+
+复盘使用 Python 3 的 `fcntl` 文件锁，适用于支持目录锁的本地文件系统。经验文件是版本库中的模板，填写后请将私人改动留在本机。不要将客户原文、身份信息或凭证交给脚本。
+
 ## 自检
 
 ```bash
 node --test scripts/*.test.mjs
 node scripts/duck.test.mts
 python3 scripts/takes_test.py
+python3 scripts/recap_test.py
 ```
 
 音效测试需要本机有 SFX Kit。

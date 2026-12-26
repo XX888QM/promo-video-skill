@@ -483,12 +483,41 @@ function brief(query) {
   };
   const ordered = rows.filter(rank).sort((a, b) => rank(b) - rank(a));
   console.log('主目录', root);
-  if (!ordered.length) {
+  const scopeKey = value => normalize(value).replace(/\s/g, '').replace(/^[。.!！,，;；]+|[。.!！,，;；]+$/g, '');
+  const recent = [];
+  let current;
+  for (const [line, value] of history.entries()) {
+    if (value.startsWith('## ')) {
+      current = undefined;
+      const match = /^## 复盘 · (.+?) · (.+)$/.exec(value);
+      if (match) {
+        current = {title: match[1], version: match[2], line, tags: '', approved: new Map()};
+        recent.push(current);
+      }
+    } else if (current) {
+      if (value.startsWith('- 关键词：')) current.tags = value.slice(6);
+      if (value.startsWith('- 认可范围：')) current.approved.set(scopeKey(value.slice(7)), value.slice(7));
+      if (value.startsWith('- 已撤销：')) current.approved.delete(scopeKey(value.slice(6)));
+    }
+  }
+  const score = item => rank([item.tags, item.title]);
+  const lookup = query.replace(/\s+/g, ' ');
+  const exact = recent.filter(item => [item.title + ' ' + item.version, item.title + ' · ' + item.version].map(normalize).includes(lookup));
+  if (!exact.length && / · |\sv\d+(?:\.\d+)*$/i.test(lookup)) {
+    console.log('未找到指定版本的复盘，请核对项目名和版本，不沿用其他版本的认可。');
+    return 0;
+  }
+  const found = exact.length ? exact : recent.filter(score).sort((a, b) => score(b) - score(a));
+  for (const item of [...found.filter(d => d.approved.size).slice(0, 3), ...found.filter(d => !d.approved.size).slice(0, 3)]) {
+    console.log(item.approved.size ? '[已认可标杆]' : '[复盘]', item.title, item.version, [...item.approved.values()].join('、'));
+    console.log('经验记录.md 第 ' + (item.line + 1) + ' 行，先读到下一节');
+  }
+  if (!ordered.length && !found.length) {
     console.log('没有匹配标杆。沿用指定参考或先做短样，不套用旧项目。可查', rows.map(([s]) => s.split('、')[0]).join('、'));
   }
   const base = resolve(ownDirectory, '../..');
-  for (const [, title, focus, refs] of ordered.slice(0, 3)) {
-    const line = history.findIndex(s => s.startsWith('## ') && s.includes(title));
+  for (const [, title, focus, refs] of ordered.slice(0, exact.length ? 0 : 3)) {
+    const line = history.findIndex(s => s.startsWith('## ') && !s.startsWith('## 复盘 · ') && s.includes(title));
     console.log('[标杆]', title, focus);
     console.log(line < 0 ? '没有匹配的项目记录，仅供选镜参考' : '经验记录.md 第 ' + (line + 1) + ' 行，先读到下一节');
     for (const [, path] of refs.matchAll(/`([^`]+)`/g)) {
