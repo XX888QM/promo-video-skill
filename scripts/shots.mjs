@@ -5,12 +5,15 @@ import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const skills = fileURLToPath(new URL('../../', import.meta.url));
+const resources = resolve(process.env.PROMO_RESOURCE_DIR || skills);
+const ownDirectory = resolve(process.env.PROMO_SHOTS_DIR || resolve(homedir(), 'promo-video/工具/自有镜头库'));
 const limit = 8;
 const usage = [
   '用法：node shots.mjs [--talk] "关键词、卡名或变体名"',
   '      node shots.mjs --group "镜头组名、零件名或动作描述"',
   '      node shots.mjs --own [关键词]',
   '      node shots.mjs --check-own',
+  '      node shots.mjs --brief "片型或项目名"',
 ].join('\n');
 const ownId = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -226,7 +229,7 @@ function previewDuration(path) {
 }
 
 function loadOwn({ explicit, check }) {
-  const directory = resolve(process.env.PROMO_SHOTS_DIR || resolve(homedir(), 'promo-video/工具/自有镜头库'));
+  const directory = ownDirectory;
   const errors = [];
   const entries = [];
   let root;
@@ -348,7 +351,7 @@ function validRange(part) {
 }
 
 function promoMatches(query, groupsOnly, describeCard) {
-  const library = 'zm-promo-freedom', root = resolve(skills, library);
+  const library = 'zm-promo-freedom', root = resolve(resources, library);
   const parts = catalog(root, 'gallery/api/parts-own.json', 'parts');
   const originals = catalog(root, 'gallery/api/library-own.json', 'cards', !groupsOnly)
     .filter(card => card.kind === 'shot' || card.kind === 'group');
@@ -458,12 +461,59 @@ function carMethods(query) {
   }
 }
 
+function brief(query) {
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  const text = name => readFileSync(resolve(root, name), 'utf8');
+  const table = text('参考/工具与范例.md').split(/^## 标杆索引\r?$/m)[1]?.split(/^##+ /m)[0] ?? '';
+  const history = text('经验记录.md').split(/\r?\n/);
+  const rows = table.split(/\r?\n/).filter(line => line.startsWith('| ')).slice(1)
+    .map(line => line.slice(1, -1).split('|').map(cell => cell.trim()));
+  if (!rows.length || rows.some(row => row.length !== 4 || !row.every(Boolean))) {
+    throw new Error('标杆索引缺失或格式不完整，请核对参考/工具与范例.md');
+  }
+  const compact = value => normalize(value).replace(/[\s·《》「」_-]/g, '');
+  const input = compact(query);
+  const rank = ([tags, title]) => {
+    const project = compact(title);
+    if (project && input.includes(project)) return 1000 + project.length;
+    return Math.max(...tags.split('、').map(tag => {
+      const name = compact(tag);
+      return name && input.includes(name) ? name.length : 0;
+    }));
+  };
+  const ordered = rows.filter(rank).sort((a, b) => rank(b) - rank(a));
+  console.log('主目录', root);
+  if (!ordered.length) {
+    console.log('没有匹配标杆。沿用指定参考或先做短样，不套用旧项目。可查', rows.map(([s]) => s.split('、')[0]).join('、'));
+  }
+  const base = resolve(ownDirectory, '../..');
+  for (const [, title, focus, refs] of ordered.slice(0, 3)) {
+    const line = history.findIndex(s => s.startsWith('## ') && s.includes(title));
+    console.log('[标杆]', title, focus);
+    console.log(line < 0 ? '没有匹配的项目记录，仅供选镜参考' : '经验记录.md 第 ' + (line + 1) + ' 行，先读到下一节');
+    for (const [, path] of refs.matchAll(/`([^`]+)`/g)) {
+      const file = localPath(base, path, true);
+      console.log(file ? '可读 ' + file : '未找到或不可读 ' + path);
+    }
+  }
+  console.log('先读用户偏好.md 和参考/画面与手法.md 的审美禁忌。简报写明借鉴、改法、避坑和验收动作。文件可读不代表看过或获准上传。');
+  return 0;
+}
+
 function run(args) {
   if (args.length === 1 && ['-h', '--help'].includes(args[0])) {
     console.log(usage);
     return 0;
   }
 
+  if (args[0] === '--brief') {
+    const query = normalize(args.slice(1).join(' '));
+    if (!query || args.slice(1).some(s => s.startsWith('--'))) {
+      console.error(usage);
+      return 2;
+    }
+    return brief(query);
+  }
   const groupsOnly = args[0] === '--group';
   const talk = args[0] === '--talk';
   const own = args[0] === '--own';
@@ -493,7 +543,7 @@ function run(args) {
     if (!talk && !groupsOnly) matches.push(...carMethods(query));
     if (!groupsOnly) {
       const library = talk ? 'zm-talk-visual' : 'video-shotcraft';
-      const root = resolve(skills, library, talk ? 'shot-library' : '');
+      const root = resolve(talk ? resources : skills, library, talk ? 'shot-library' : '');
       const index = talk ? 'index/library-own.json' : 'gallery/api/library.json';
       for (const card of catalog(root, index, 'cards')) {
         const match = matchCard(card, query);

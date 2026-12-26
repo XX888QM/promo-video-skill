@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 
-function fixture(t) {
+function fixture(t, independent = false) {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'promo-shots-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const catalog = '视频/工具/自有镜头库';
@@ -22,7 +22,7 @@ function fixture(t) {
   const run = (...args) => spawnSync(process.execPath, [script, ...args], {
     cwd: tmpdir(),
     encoding: 'utf8',
-    env: { ...process.env, PROMO_SHOTS_DIR: join(root, catalog) },
+    env: { ...process.env, PROMO_SHOTS_DIR: join(root, catalog), PROMO_RESOURCE_DIR: independent ? join(root, 'resources') : '' },
   });
   const writeOwn = (id, fields = {}, filename = `${id}.json`) => write(`${catalog}/${filename}`, {
     id,
@@ -508,4 +508,34 @@ test('普通查询和专用模式不混入汽车手法', t => {
   const check = run('--check-own');
   assert.equal(check.status, 0, check.stderr);
   assert.match(check.stdout, /校验通过，共 0 条/);
+});
+
+test('按项目名优先查经验，区分本地记录、通用建议和不存在的文件', t => {
+  const { run, write } = fixture(t);
+  const table = readFileSync(new URL('../参考/工具与范例.md', import.meta.url), 'utf8');
+  write('promo-video/参考/工具与范例.md', table.replace('## 脚本速查',
+    '| 产品、试片 | 产品展示 | 测试片段 | `创作/试片.mp4`、`创作/无.mp4` |\n\n## 脚本速查').replace('待登记 |\n\n| 产品、试片', '待登记 |\n| 产品、试片'));
+  write('promo-video/经验记录.md', '# 经验记录\n## 产品展示\n');
+  const preview = write('视频/创作/试片.mp4');
+  const result = run('--brief', '产品·展示 3D 卡通车');
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(result.stdout.split('[标杆]')[1].startsWith(' 产品展示'));
+  assert.match(result.stdout, /经验记录.md 第 2 行/);
+  assert.ok(result.stdout.includes('可读 ' + preview));
+  assert.match(result.stdout, /未找到或不可读 创作/);
+  assert.match(run('--brief', '功能演示').stdout, /仅供选镜参考/);
+  assert.match(run('--brief', '其他新题材').stdout, /没有匹配标杆/);
+  assert.equal(run('--brief').status, 2);
+  assert.equal(run('--brief', '--own').status, 2);
+});
+
+test('外置资源目录只接管零件和口播，原有同级镜头仍可查', t => {
+  const { run, write } = fixture(t, true);
+  write('resources/zm-promo-freedom/gallery/api/parts-own.json', { parts: [{name: 'pulse-fx'}] });
+  write('resources/zm-promo-freedom/gallery/api/library-own.json', { cards: [] });
+  write('resources/zm-talk-visual/shot-library/index/library-own.json', { cards: [{name: 'speech-fx'}] });
+  write('video-shotcraft/gallery/api/library.json', { cards: [{name: 'side-fx'}] });
+  assert.match(run('pulse-fx').stdout, /pulse-fx/);
+  assert.match(run('--talk', 'speech-fx').stdout, /speech-fx/);
+  assert.match(run('side-fx').stdout, /side-fx/);
 });
